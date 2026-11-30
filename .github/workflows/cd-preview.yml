@@ -52,13 +52,30 @@ jobs:
           echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
 
       - name: Comment Preview URL on Pull Request
-        if: github.event.workflow_run.pull_requests[0].number != null
         uses: actions/github-script@v7
         with:
           script: |
-            const prNumber = context.payload.workflow_run.pull_requests[0].number;
+            const commitSha = context.payload.workflow_run.head_sha;
+            const headBranch = context.payload.workflow_run.head_branch;
+            let prNumber = context.payload.workflow_run.pull_requests?.[0]?.number;
+
+            if (!prNumber && headBranch) {
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: 'open',
+                head: `${context.repo.owner}:${headBranch}`,
+              });
+              prNumber = openPrs[0]?.number;
+            }
+
+            if (!prNumber) {
+              core.info(`No open PR found for branch ${headBranch} (${commitSha})`);
+              return;
+            }
+
             const previewUrl = '${{ steps.deploy.outputs.preview_url }}';
-            const commitSha = context.payload.workflow_run.head_sha.slice(0, 7);
+            const shortSha = commitSha.slice(0, 7);
             const marker = '<!-- vercel-preview-comment -->';
 
             const body = [
@@ -66,7 +83,7 @@ jobs:
               '### Vercel Preview Deployment Ready',
               '',
               `- **Preview URL:** ${previewUrl}`,
-              `- **Commit:** \`${commitSha}\``,
+              `- **Commit:** \`${shortSha}\``,
               `- **Checks:** ESLint, Typecheck & Build passed`
             ].join('\n');
 
