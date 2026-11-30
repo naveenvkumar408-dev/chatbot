@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   KeyRound,
   Trash2,
@@ -49,6 +55,59 @@ const EMPTY_USAGE: UsageStats = {
 };
 
 const CUSTOM_LIMITS_STORAGE_KEY = "gemini_custom_daily_limits_v1";
+const CUSTOM_LIMITS_EVENT = "gemini-custom-daily-limits-change";
+const EMPTY_LIMITS: Record<string, number> = {};
+
+let cachedLimitsRaw: string | null = null;
+let cachedLimitsParsed: Record<string, number> = EMPTY_LIMITS;
+
+function subscribeCustomLimits(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(CUSTOM_LIMITS_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(CUSTOM_LIMITS_EVENT, callback);
+  };
+}
+
+function getCustomLimitsSnapshot(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_LIMITS_STORAGE_KEY);
+    if (raw === cachedLimitsRaw) {
+      return cachedLimitsParsed;
+    }
+    cachedLimitsRaw = raw;
+    if (!raw) {
+      cachedLimitsParsed = EMPTY_LIMITS;
+      return cachedLimitsParsed;
+    }
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    cachedLimitsParsed =
+      parsed && typeof parsed === "object" ? parsed : EMPTY_LIMITS;
+    return cachedLimitsParsed;
+  } catch {
+    return EMPTY_LIMITS;
+  }
+}
+
+function getCustomLimitsServerSnapshot(): Record<string, number> {
+  return EMPTY_LIMITS;
+}
+
+function parseUsageResponse(data: UsageStats): UsageStats {
+  return {
+    configured: Boolean(data.configured),
+    keyHint: data.keyHint ?? null,
+    activeSince: data.activeSince ?? null,
+    inputTokens: data.inputTokens ?? 0,
+    outputTokens: data.outputTokens ?? 0,
+    totalRequests: data.totalRequests ?? 0,
+    totalErrors: data.totalErrors ?? 0,
+    todayRequests: data.todayRequests ?? 0,
+    todayByModel: Array.isArray(data.todayByModel) ? data.todayByModel : [],
+    byModel: Array.isArray(data.byModel) ? data.byModel : [],
+  };
+}
 
 function calculateQuotaPercent(used: number, limit: number): number {
   if (limit <= 0) return 0;
@@ -75,52 +134,39 @@ export function ApiConfigForm() {
   const [usage, setUsage] = useState<UsageStats>(EMPTY_USAGE);
   const [usageLoading, setUsageLoading] = useState(true);
 
-  const [customLimits, setCustomLimits] = useState<Record<string, number>>({});
+  const customLimits = useSyncExternalStore(
+    subscribeCustomLimits,
+    getCustomLimitsSnapshot,
+    getCustomLimitsServerSnapshot,
+  );
   const [editingLimits, setEditingLimits] = useState(false);
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(CUSTOM_LIMITS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Record<string, number>;
-        if (parsed && typeof parsed === "object") {
-          setCustomLimits(parsed);
-        }
-      }
-    } catch {
-      // Ignore invalid localStorage data
-    }
-  }, []);
 
   function updateModelLimit(modelId: string, nextValue: string) {
     const parsed = Number.parseInt(nextValue, 10);
     const sanitized = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    const updated = { ...getCustomLimitsSnapshot(), [modelId]: sanitized };
 
-    setCustomLimits((prev) => {
-      const updated = { ...prev, [modelId]: sanitized };
-      try {
-        window.localStorage.setItem(
-          CUSTOM_LIMITS_STORAGE_KEY,
-          JSON.stringify(updated),
-        );
-      } catch {
-        // Ignore storage errors
-      }
-      return updated;
-    });
+    try {
+      window.localStorage.setItem(
+        CUSTOM_LIMITS_STORAGE_KEY,
+        JSON.stringify(updated),
+      );
+      window.dispatchEvent(new Event(CUSTOM_LIMITS_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   function resetModelLimits() {
-    setCustomLimits({});
     try {
       window.localStorage.removeItem(CUSTOM_LIMITS_STORAGE_KEY);
+      window.dispatchEvent(new Event(CUSTOM_LIMITS_EVENT));
     } catch {
       // Ignore storage errors
     }
   }
 
   const loadUsage = useCallback(async () => {
-    setUsageLoading(true);
     try {
       const res = await fetch("/api/settings/usage", {
         credentials: "same-origin",
@@ -128,20 +174,7 @@ export function ApiConfigForm() {
       });
       if (res.ok) {
         const data = (await res.json()) as UsageStats;
-        setUsage({
-          configured: Boolean(data.configured),
-          keyHint: data.keyHint ?? null,
-          activeSince: data.activeSince ?? null,
-          inputTokens: data.inputTokens ?? 0,
-          outputTokens: data.outputTokens ?? 0,
-          totalRequests: data.totalRequests ?? 0,
-          totalErrors: data.totalErrors ?? 0,
-          todayRequests: data.todayRequests ?? 0,
-          todayByModel: Array.isArray(data.todayByModel)
-            ? data.todayByModel
-            : [],
-          byModel: Array.isArray(data.byModel) ? data.byModel : [],
-        });
+        setUsage(parseUsageResponse(data));
       }
     } catch {
       // Keep default metrics on failure
@@ -172,13 +205,30 @@ export function ApiConfigForm() {
       }
     }
 
+    async function loadInitialUsage() {
+      try {
+        const res = await fetch("/api/settings/usage", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (active && res.ok) {
+          const data = (await res.json()) as UsageStats;
+          setUsage(parseUsageResponse(data));
+        }
+      } catch {
+        // Keep default metrics on failure
+      } finally {
+        if (active) setUsageLoading(false);
+      }
+    }
+
     void load();
-    void loadUsage();
+    void loadInitialUsage();
 
     return () => {
       active = false;
     };
-  }, [loadUsage]);
+  }, []);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -208,6 +258,7 @@ export function ApiConfigForm() {
       setKeyHint(data.keyHint);
       setApiKey("");
       setSuccess("Gemini API key saved securely. Live usage tracking started.");
+      setUsageLoading(true);
       void loadUsage();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save API key.");
@@ -398,7 +449,10 @@ export function ApiConfigForm() {
                   variant="ghost"
                   size="sm"
                   disabled={usageLoading}
-                  onClick={() => void loadUsage()}
+                  onClick={() => {
+                    setUsageLoading(true);
+                    void loadUsage();
+                  }}
                   className="h-8 gap-1.5 text-xs"
                 >
                   <RefreshCw

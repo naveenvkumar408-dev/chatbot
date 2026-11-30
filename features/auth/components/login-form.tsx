@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ import { useAuth } from "../hooks/use-auth";
 import { getLoginErrorMessage } from "@/lib/auth/auth-errors";
 
 export function LoginForm() {
-    const router = useRouter();
     const { login } = useAuth();
 
     const [email, setEmail] = useState("");
@@ -122,7 +120,7 @@ export function LoginForm() {
             </form>
 
             <p className="text-center text-sm text-muted-foreground">
-                Don't have an account?{" "}
+                Don&apos;t have an account?
                 <Link
                     href="/signup"
                     className="font-medium text-foreground underline underline-offset-4"
