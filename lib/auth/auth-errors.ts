@@ -1,11 +1,3 @@
-
-type AuthErrorLike = {
-    message?: string;
-    code?: string;
-    status?: number;
-};
-
-
 function getErrorDetails(error: unknown) {
     if (typeof error === "string") {
         return { code: "", message: error.toLowerCase() };

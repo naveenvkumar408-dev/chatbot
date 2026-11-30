@@ -1,7 +1,7 @@
 "use client";
 
+import Image from "next/image";
 import {
-    useEffect,
     useRef,
     useState,
     type ChangeEvent,
@@ -41,20 +41,11 @@ export function ProfileCompletionForm() {
     const [fullName, setFullName] = useState("");
     const [bio, setBio] = useState("");
     const [message, setMessage] = useState("");
-    const [avatarError, setAvatarError] = useState(false);
+    const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
-    // Populate the form after the profile has loaded.
-    useEffect(() => {
-        if (loading || isEditing) return;
-
-        setFullName(profile.fullName ?? "");
-        setBio(profile.bio ?? "");
-    }, [loading, isEditing, profile.fullName, profile.bio]);
-
-    // Reset the image error whenever the avatar URL changes.
-    useEffect(() => {
-        setAvatarError(false);
-    }, [profile.avatarUrl]);
+    const avatarError = Boolean(
+        profile.avatarUrl && failedAvatarUrl === profile.avatarUrl,
+    );
 
     const initials = (profile.fullName || "U")
         .trim()
@@ -124,7 +115,7 @@ export function ProfileCompletionForm() {
         const success = await uploadAvatar(file);
 
         if (success) {
-            setAvatarError(false);
+            setFailedAvatarUrl(null);
             setMessage("Profile picture updated successfully.");
         }
     }
@@ -218,11 +209,14 @@ export function ProfileCompletionForm() {
                 <div className="group relative mx-auto size-40">
                     <div className="flex size-full items-center justify-center overflow-hidden rounded-full border bg-muted text-5xl font-semibold text-foreground shadow-sm">
                         {profile.avatarUrl && !avatarError ? (
-                            <img
+                            <Image
                                 key={profile.avatarUrl}
                                 src={profile.avatarUrl}
                                 alt={`${profile.fullName || "User"} profile picture`}
-                                onError={() => setAvatarError(true)}
+                                width={160}
+                                height={160}
+                                unoptimized
+                                onError={() => setFailedAvatarUrl(profile.avatarUrl)}
                                 className="size-full rounded-full object-cover"
                             />
                         ) : (

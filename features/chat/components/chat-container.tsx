@@ -28,6 +28,7 @@ interface ChatContainerProps {
 
 const SIDEBAR_COLLAPSED_KEY = "chat_sidebar_collapsed_v1";
 const SIDEBAR_COLLAPSED_EVENT = "chat-sidebar-collapsed-change";
+const emptySubscribe = () => () => {};
 
 function subscribeSidebarCollapsed(callback: () => void) {
     window.addEventListener("storage", callback);
@@ -55,7 +56,11 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
     const searchParams = useSearchParams();
     const isSettingsView = searchParams.get("view") === "settings";
     const { theme, setTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
+    const mounted = useSyncExternalStore(
+        emptySubscribe,
+        () => true,
+        () => false,
+    );
     const [selectedModel, setSelectedModel] =
         useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
 
@@ -70,10 +75,6 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
     function selectSettingsSection(section: SettingsSection) {
         router.push(`/chat?view=settings&section=${section}`);
     }
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
 
     const {
         conversations,

@@ -32,6 +32,14 @@ export function useConversations(initialId?: string) {
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(initialId ?? null);
+  const [prevInitialId, setPrevInitialId] = useState<string | undefined>(
+    initialId,
+  );
+
+  if (initialId !== prevInitialId) {
+    setPrevInitialId(initialId);
+    setActiveConversationId(initialId ?? null);
+  }
 
   const [isLoaded, setIsLoaded] = useState(
     () => cachedConversations !== null,
@@ -54,7 +62,7 @@ export function useConversations(initialId?: string) {
     [],
   );
 
-  // Load conversations from Neon through the API.
+  // Manual reload helper
   const loadConversations = useCallback(async () => {
     setError("");
 
@@ -81,14 +89,47 @@ export function useConversations(initialId?: string) {
     }
   }, [updateConversations]);
 
+  // Initial fetch on mount (all state updates happen asynchronously after await)
   useEffect(() => {
-    void loadConversations();
-  }, [loadConversations]);
+    let active = true;
 
-  // Keep the selected conversation synchronized with the URL.
-  useEffect(() => {
-    setActiveConversationId(initialId ?? null);
-  }, [initialId]);
+    async function fetchInitialConversations() {
+      try {
+        const response = await fetch("/api/conversations", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+
+        const data = await readResponse<{
+          conversations: Conversation[];
+        }>(response);
+
+        if (!active) return;
+
+        setError("");
+        updateConversations(data.conversations);
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load conversations.",
+        );
+      } finally {
+        if (active) {
+          setIsLoaded(true);
+        }
+      }
+    }
+
+    void fetchInitialConversations();
+
+    return () => {
+      active = false;
+    };
+  }, [updateConversations]);
 
   // Create a conversation in the database.
   const createConversation = useCallback(async (): Promise<Conversation> => {
