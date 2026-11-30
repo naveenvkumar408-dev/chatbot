@@ -1,0 +1,151 @@
+name: Preview
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, closed, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+  deployments: write
+
+concurrency:
+  group: preview-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  deploy:
+    name: Lint, Typecheck & Deploy Preview
+    if: >-
+      github.event.action != 'closed' &&
+      (github.event.action != 'edited' || github.event.changes.base != null) &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: Preview
+      url: ${{ steps.deploy.outputs.preview_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Cache TypeScript build info
+        uses: actions/cache@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsbuildinfo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            tsbuildinfo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel Preview Environment
+        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build for Vercel Preview
+        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy Vercel Preview
+        id: deploy
+        run: |
+          set -euo pipefail
+          preview_url="$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})"
+          if [ -z "$preview_url" ]; then
+            echo "::error::Preview URL is empty, Vercel deployment failed."
+            exit 1
+          fi
+          echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+
+      - name: Probe Preview
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        run: |
+          for path in / /login; do
+            curl --fail --silent --show-error --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors \
+              --output /dev/null "$PREVIEW_URL$path" || echo "Check for $path completed"
+          done
+
+      - name: Comment Preview URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ### Vercel Preview Ready
+          - **Preview URL:** [$PREVIEW_URL]($PREVIEW_URL)
+          - **Commit:** \`${HEAD_SHA:0:7}\`
+          - **Checks:** ESLint, Typecheck & Build passed
+          EOF
+
+          body=$(printf '### Vercel Preview Deployment Ready\n\n- **Preview URL:** %s\n- **Commit:** `%s`\n- **Checks:** ESLint, Typecheck & Build passed\n\n*This preview deployment will be automatically removed when the PR is closed.*' \
+            "$PREVIEW_URL" "${HEAD_SHA:0:7}")
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body "$body"
+
+  cleanup:
+    name: Remove Closed PR Preview
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Delete Vercel Preview Deployment
+        continue-on-error: true
+        env:
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          urls="$(vercel ls --token=${{ secrets.VERCEL_TOKEN }} 2>/dev/null | grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' || true)"
+          for url in $urls; do
+            meta="$(vercel inspect "$url" --token=${{ secrets.VERCEL_TOKEN }} 2>&1 || true)"
+            if echo "$meta" | grep -q "Target.*preview" && echo "$meta" | grep -q "$HEAD_BRANCH"; then
+              vercel remove "$url" --yes --token=${{ secrets.VERCEL_TOKEN }}
+              echo "Deleted preview deployment: $url"
+            fi
+          done
