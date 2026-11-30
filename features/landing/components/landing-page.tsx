@@ -10,7 +10,7 @@ export function LandingPage() {
         <main className="relative flex min-h-screen flex-col overflow-hidden bg-background">
             {/* Background decoration */}
             <div className="pointer-events-none absolute inset-0 -z-10">
-                <div className="absolute left-1/2 top-0 h-[500px] w-[700px] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
+                <div className="absolute left-1/2 top-0 h-125 w-175 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
             </div>
 
             {/* Header */}
@@ -44,16 +44,12 @@ export function LandingPage() {
                     {/* Heading */}
                     <h1 className="max-w-3xl text-5xl font-bold tracking-tight sm:text-6xl md:text-7xl">
                         Ask anything.
-                        <br />
-                        <span className="text-muted-foreground">
-                            Create anything.
-                        </span>
                     </h1>
 
                     {/* Description */}
                     <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
-                        A simple and powerful AI workspace for thinking,
-                        learning, writing, coding, and exploring ideas.
+                        A simple and powerful AI workspace for testing your api key
+                        with supported models
                     </p>
 
                     {/* CTA */}

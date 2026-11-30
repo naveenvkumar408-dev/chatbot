@@ -42,16 +42,16 @@ export function MessageItem({ message }: MessageItemProps) {
                 }`}
             >
                 {isUser ? (
-                    <p className="whitespace-pre-wrap break-words text-sm leading-7">
+                    <p className="whitespace-pre-wrap wrap-break text-sm leading-7">
                         {message.content}
                     </p>
                 ) : (
-                    <div className="space-y-3 break-words text-sm leading-7">
+                    <div className="space-y-3 wrap-break text-sm leading-7">
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{
                                 p: ({ children }) => (
-                                    <p className="leading-7 [&:not(:first-child)]:mt-3">
+                                    <p className="leading-7 not-first:mt-3">
                                         {children}
                                     </p>
                                 ),
