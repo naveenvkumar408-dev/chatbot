@@ -71,11 +71,6 @@ export function LandingPage() {
                             </Button>
                         </Link>
                     </div>
-
-                    {/* Small note */}
-                    <p className="mt-6 text-xs text-muted-foreground">
-                        Start chatting with your AI assistant in seconds.
-                    </p>
                 </div>
             </section>
 
