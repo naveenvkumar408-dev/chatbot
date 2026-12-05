@@ -12,7 +12,10 @@ import {
 } from "lucide-react";
 
 import { authClient } from "@/lib/auth/client";
-import { useProfile } from "@/features/profile/hooks/use-profile";
+import {
+  clearProfileCache,
+  useProfile,
+} from "@/features/profile/hooks/use-profile";
 import type { SettingsSection } from "./sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -117,6 +120,7 @@ export function SidebarProfile({
 
     try {
       await authClient.signOut();
+      clearProfileCache();
       setLogoutDialogOpen(false);
       router.replace("/login");
       router.refresh();
@@ -145,6 +149,7 @@ export function SidebarProfile({
       }
 
       await authClient.signOut().catch(() => {});
+      clearProfileCache();
       setDeleteDialogOpen(false);
       router.replace("/login");
       router.refresh();
