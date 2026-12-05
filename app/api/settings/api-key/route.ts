@@ -9,10 +9,18 @@ async function getProfileId(): Promise<string | null> {
     return null;
   }
 
+  const userId = data.user.id;
+
+  await sql`
+    INSERT INTO public.profiles (user_id)
+    VALUES (${userId}::uuid)
+    ON CONFLICT (user_id) DO NOTHING
+  `;
+
   const rows = await sql`
     SELECT id::text AS id
     FROM public.profiles
-    WHERE user_id = ${data.user.id}::uuid
+    WHERE user_id = ${userId}::uuid
     LIMIT 1
   `;
 

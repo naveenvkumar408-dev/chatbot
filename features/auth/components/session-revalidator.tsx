@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
+import { clearProfileCache } from "@/features/profile/hooks/use-profile";
 
 const REVALIDATION_INTERVAL = 2 * 60 * 60 * 1000;
 
@@ -16,7 +16,6 @@ export function SessionRevalidation() {
 
         async function revalidateSession(force = false) {
             if (isChecking || document.visibilityState === "hidden") {
-                console.log("[Auth] Revalidation function called");
                 return;
             }
 
@@ -29,7 +28,6 @@ export function SessionRevalidation() {
             isChecking = true;
 
             try {
-                console.log("[Auth] Sending get-session request...");
                 const result = await authClient.getSession();
 
                 if (result.error) {
@@ -42,13 +40,16 @@ export function SessionRevalidation() {
                 const session = result.data?.session;
                 const user = result.data?.user;
 
-                if (!session || !user || new Date(session.expiresAt).getTime() <= Date.now()) {
+                if (
+                    !session ||
+                    !user ||
+                    new Date(session.expiresAt).getTime() <= Date.now()
+                ) {
+                    clearProfileCache();
                     router.replace("/login");
                     router.refresh();
                     return;
                 }
-
-                console.log("[Auth] Session is valid.");
             } catch (error) {
                 console.error("[Auth] Session revalidation error:", error);
             } finally {
@@ -59,13 +60,8 @@ export function SessionRevalidation() {
         // Initial check
         void revalidateSession(true);
 
-        // Every 2 hours
+        // Periodic revalidation every 2 hours
         const intervalId = window.setInterval(() => {
-            console.log(
-                "[Auth] 30-second interval triggered:",
-                new Date().toLocaleTimeString()
-            );
-
             void revalidateSession(true);
         }, REVALIDATION_INTERVAL);
 
