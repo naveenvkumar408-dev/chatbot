@@ -92,18 +92,6 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
     const [selectedModel, setSelectedModel] =
         useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
 
-    const sectionParam = searchParams.get("section");
-    const settingsSection: SettingsSection =
-        sectionParam === "appearance"
-            ? "appearance"
-            : sectionParam === "api"
-                ? "api"
-                : "profile";
-
-    function selectSettingsSection(section: SettingsSection) {
-        router.push(`/chat?view=settings&section=${section}`);
-    }
-
     const {
         conversations,
         activeConversationId,
@@ -124,7 +112,33 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
         }
     }, [conversationError]);
 
-    const chatId = conversationId ?? activeConversationId ?? "new-chat";
+    const currentConversationId = conversationId ?? activeConversationId;
+    const returnToParam = searchParams.get("returnTo");
+
+    const sectionParam = searchParams.get("section");
+    const settingsSection: SettingsSection =
+        sectionParam === "appearance"
+            ? "appearance"
+            : sectionParam === "api"
+                ? "api"
+                : "profile";
+
+    function selectSettingsSection(section: SettingsSection) {
+        const targetConversationId = currentConversationId ?? returnToParam;
+        const basePath = targetConversationId
+            ? `/chat/${targetConversationId}`
+            : "/chat";
+        router.push(`${basePath}?view=settings&section=${section}`);
+    }
+
+    function handleBackToChat() {
+        const targetConversationId = currentConversationId ?? returnToParam;
+        router.push(
+            targetConversationId ? `/chat/${targetConversationId}` : "/chat",
+        );
+    }
+
+    const chatId = currentConversationId ?? "new-chat";
 
     const {
         messages,
@@ -235,7 +249,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
                 return;
             }
 
-            if (id === (conversationId ?? activeConversationId)) {
+            if (id === currentConversationId) {
                 router.push("/chat");
             }
         } catch (error) {
@@ -247,7 +261,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
         if (!conversationsLoaded || !messagesLoaded || isLoading) return;
 
         try {
-            let targetId = conversationId ?? activeConversationId;
+            let targetId = currentConversationId;
             let isNewConversation = false;
 
             if (!targetId) {
@@ -276,7 +290,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
 
     const sidebarProps = {
         conversations,
-        activeConversationId: conversationId ?? activeConversationId,
+        activeConversationId: currentConversationId,
         isConversationsLoading: !conversationsLoaded,
         onNewChat: handleNewChat,
         onSelectConversation: handleSelectConversation,
@@ -384,7 +398,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
                                 type="button"
                                 variant="ghost"
                                 className="-ml-2 gap-2"
-                                onClick={() => router.push("/chat")}
+                                onClick={handleBackToChat}
                             >
                                 <ArrowLeft className="size-4" />
                                 Back to chat

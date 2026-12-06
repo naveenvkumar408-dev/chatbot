@@ -64,8 +64,9 @@ export function Sidebar({
     >
       {/* Sidebar header */}
       <div
-        className={`flex h-11 shrink-0 items-center ${isCollapsed ? "justify-center" : "justify-between px-1"
-          }`}
+        className={`flex h-11 shrink-0 items-center ${
+          isCollapsed ? "justify-center" : "justify-between px-1"
+        }`}
       >
         {isCollapsed ? (
           <div className="group relative flex size-10 items-center justify-center">
@@ -120,6 +121,7 @@ export function Sidebar({
             settingsMode
             activeSettingsSection={activeSettingsSection}
             onSelectSettingsSection={onSelectSettingsSection}
+            onCloseMobileSidebar={onClose}
             dropdownCloseKey={dropdownCloseKey}
           />
         </div>
@@ -127,8 +129,9 @@ export function Sidebar({
         <>
           {/* New chat */}
           <div
-            className={`mt-4 shrink-0 ${isCollapsed ? "flex justify-center" : ""
-              }`}
+            className={`mt-4 shrink-0 ${
+              isCollapsed ? "flex justify-center" : ""
+            }`}
           >
             {isCollapsed ? (
               <Button
@@ -149,8 +152,9 @@ export function Sidebar({
 
           {/* Conversations */}
           <div
-            className={`min-h-0 flex-1 ${isCollapsed ? "mt-2" : "overflow-y-auto overflow-x-hidden mt-2"
-              }`}
+            className={`min-h-0 flex-1 ${
+              isCollapsed ? "mt-2" : "mt-2 overflow-y-auto overflow-x-hidden"
+            }`}
           >
             {isCollapsed ? (
               <CollapsedConversationsMenu
@@ -174,24 +178,14 @@ export function Sidebar({
 
           {/* Account dropdown */}
           <div className="mt-auto shrink-0">
-            <SidebarProfile dropdownCloseKey={dropdownCloseKey} />
+            <SidebarProfile
+              collapsed={isCollapsed}
+              onSelectSettingsSection={onSelectSettingsSection}
+              onCloseMobileSidebar={onClose}
+              dropdownCloseKey={dropdownCloseKey}
+            />
           </div>
         </>
-      )}
-
-      {/* Mobile close */}
-      {onClose && (
-        <div className="mt-2 shrink-0 md:hidden">
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full justify-start"
-            onClick={onClose}
-          >
-            <PanelLeftClose className="mr-2 size-4" />
-            Close sidebar
-          </Button>
-        </div>
       )}
     </aside>
   );
