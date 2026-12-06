@@ -94,12 +94,9 @@ export async function generateGeminiResponse(
   customApiKey?: string,
   selectedModel?: string,
 ): Promise<GeminiGenerationResult> {
-  const apiKey = customApiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+  const apiKey = customApiKey?.trim();
   const primaryModel =
-    selectedModel?.trim() ||
-    process.env.GEMINI_MODEL?.trim() ||
-    DEFAULT_GEMINI_MODEL;
-  const fallbackModel = process.env.GEMINI_FALLBACK_MODEL?.trim();
+    selectedModel?.trim() || DEFAULT_GEMINI_MODEL;
 
   if (!apiKey) {
     throw new GeminiApiError(
@@ -161,34 +158,6 @@ export async function generateGeminiResponse(
 
     if (!RETRYABLE_STATUSES.has(response.status)) {
       throw new GeminiApiError(lastErrorMessage, response.status);
-    }
-  }
-
-  if (fallbackModel && fallbackModel !== primaryModel) {
-    const { response, data } = await requestGemini(
-      fallbackModel,
-      apiKey,
-      contents,
-    );
-
-    if (response.ok) {
-      const answer = data.candidates?.[0]?.content?.parts
-        ?.map((part) => part.text ?? "")
-        .join("")
-        .trim();
-
-      if (answer) {
-        const { inputTokens, outputTokens } = extractGeminiTokens(
-          data.usageMetadata,
-        );
-
-        return {
-          text: answer,
-          model: fallbackModel,
-          inputTokens,
-          outputTokens,
-        };
-      }
     }
   }
 

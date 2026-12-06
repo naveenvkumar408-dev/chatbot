@@ -286,7 +286,7 @@ export function ApiConfigForm() {
       setConfigured(false);
       setKeyHint(null);
       setUsage(EMPTY_USAGE);
-      setSuccess("API key removed. Falling back to default server key.");
+      setSuccess("API key is removed");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to remove API key.");
     } finally {
