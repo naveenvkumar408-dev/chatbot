@@ -1,7 +1,7 @@
-
 "use client";
 
 import { authClient } from "@/lib/auth/client";
+import { clearProfileCache } from "@/features/profile/hooks/use-profile";
 import type {
   AuthUser,
   LoginData,
@@ -10,7 +10,7 @@ import type {
 
 type AuthResult = {
   success: boolean;
-  error: string | null;
+  error: unknown;
 };
 
 function getErrorMessage(error: unknown): string {
@@ -34,11 +34,26 @@ function getErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-function getNetworkErrorMessage(error: unknown): string {
+function getErrorCode(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+  ) {
+    return error.code.toUpperCase();
+  }
+
+  return "";
+}
+
+function normalizeAuthError(error: unknown): unknown {
+  const code = getErrorCode(error);
   const message = getErrorMessage(error);
   const normalizedMessage = message.toLowerCase();
 
   if (
+    code.startsWith("NETWORK_") ||
     normalizedMessage.includes("network") ||
     normalizedMessage.includes("dns") ||
     normalizedMessage.includes("fetch") ||
@@ -46,10 +61,14 @@ function getNetworkErrorMessage(error: unknown): string {
     normalizedMessage.includes("failed to fetch") ||
     normalizedMessage.includes("timeout")
   ) {
-    return "Unable to connect to the authentication server. Check your internet connection and try again.";
+    return {
+      code: code || "NETWORK_ERROR",
+      message:
+        "Unable to connect to the authentication server. Check your internet connection and try again.",
+    };
   }
 
-  return message;
+  return error;
 }
 
 export function useAuth() {
@@ -73,7 +92,7 @@ export function useAuth() {
       if (error) {
         return {
           success: false,
-          error: getNetworkErrorMessage(error),
+          error: normalizeAuthError(error),
         };
       }
 
@@ -86,7 +105,7 @@ export function useAuth() {
 
       return {
         success: false,
-        error: getNetworkErrorMessage(error),
+        error: normalizeAuthError(error),
       };
     }
   }
@@ -102,7 +121,7 @@ export function useAuth() {
       if (error) {
         return {
           success: false,
-          error: getNetworkErrorMessage(error),
+          error: normalizeAuthError(error),
         };
       }
 
@@ -115,7 +134,47 @@ export function useAuth() {
 
       return {
         success: false,
-        error: getNetworkErrorMessage(error),
+        error: normalizeAuthError(error),
+      };
+    }
+  }
+
+  async function loginWithGoogle(
+    errorPath: "/login" | "/signup" = "/login",
+  ): Promise<AuthResult> {
+    try {
+      const origin = window.location.origin;
+      const callbackURL = new URL("/auth/callback", origin).href;
+      const newUserCallbackURL = new URL(
+        "/chat?view=settings&section=profile",
+        origin,
+      ).href;
+      const errorCallbackURL = new URL(errorPath, origin).href;
+
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL,
+        newUserCallbackURL,
+        errorCallbackURL,
+      });
+
+      if (error) {
+        return {
+          success: false,
+          error: normalizeAuthError(error),
+        };
+      }
+
+      return {
+        success: true,
+        error: null,
+      };
+    } catch (error: unknown) {
+      console.error("[Auth] Google sign-in failed:", error);
+
+      return {
+        success: false,
+        error: normalizeAuthError(error),
       };
     }
   }
@@ -127,9 +186,12 @@ export function useAuth() {
       if (error) {
         throw new Error(getErrorMessage(error));
       }
+
+      clearProfileCache();
     } catch (error: unknown) {
       console.error("[Auth] Logout failed:", error);
-      throw new Error(getNetworkErrorMessage(error));
+      const normalized = normalizeAuthError(error);
+      throw new Error(getErrorMessage(normalized));
     }
   }
 
@@ -138,6 +200,7 @@ export function useAuth() {
     isLoading: isPending,
     login,
     signup,
+    loginWithGoogle,
     logout,
   };
 }

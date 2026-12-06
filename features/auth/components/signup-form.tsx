@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,144 +10,249 @@ import { PasswordInput } from "@/components/shared/password-input";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 
 import { useAuth } from "../hooks/use-auth";
-import { getSignupErrorMessage } from "@/lib/auth/auth-errors";
+import {
+  getGoogleAuthErrorMessage,
+  getOAuthErrorMessage,
+  getSignupErrorMessage,
+} from "@/lib/auth/auth-errors";
 
-export function SignupForm() {
-    const router = useRouter();
-    const { signup } = useAuth();
+function SignupFormContent() {
+  const searchParams = useSearchParams();
+  const { signup, loginWithGoogle } = useAuth();
 
-    const [name, setName] = useState("");
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [errorMessage, setErrorMessage] = useState("");
-    const [isSubmitting, setIsSubmitting] = useState(false);
+  const searchKey = searchParams.toString();
+  const urlErrorMessage = getOAuthErrorMessage(
+    searchParams.get("error"),
+    searchParams.get("error_description"),
+  );
 
-    async function handleSignup(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [dismissedSearchKey, setDismissedSearchKey] = useState<string | null>(
+    null,
+  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-        if (isSubmitting) return;
+  const isBusy = isSubmitting || isGoogleLoading;
+  const displayedError =
+    errorMessage ||
+    (dismissedSearchKey === searchKey ? "" : urlErrorMessage);
 
-        setErrorMessage("");
-        setIsSubmitting(true);
-
-        try {
-            const result = await signup({
-                name: name.trim(),
-                email: email.trim(),
-                password,
-            });
-
-            if (!result.success) {
-                setErrorMessage(getSignupErrorMessage(result.error));
-                return;
-            }
-
-            router.replace("/chat");
-            router.refresh();
-        } catch (error: unknown) {
-            console.error("Signup error:", error);
-            setErrorMessage(getSignupErrorMessage(error));
-        } finally {
-            setIsSubmitting(false);
-        }
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setIsGoogleLoading(false);
+      }
     }
 
-    return (
-        <div className="w-full max-w-md space-y-6">
-            <div className="space-y-2 text-center">
-                <h1 className="text-3xl font-semibold tracking-tight">
-                    Create an account
-                </h1>
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, []);
 
-                <p className="text-muted-foreground">
-                    Start chatting with your AI assistant.
-                </p>
-            </div>
+  async function handleSignup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
-            <form onSubmit={handleSignup} className="space-y-4">
-                <div className="space-y-2">
-                    <label htmlFor="name" className="text-sm font-medium">
-                        Name
-                    </label>
+    if (isBusy) return;
 
-                    <Input
-                        id="name"
-                        name="name"
-                        type="text"
-                        placeholder="Enter your user name"
-                        autoComplete="name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        required
-                        disabled={isSubmitting}
-                    />
-                </div>
+    setDismissedSearchKey(searchKey);
+    setErrorMessage("");
+    setIsSubmitting(true);
 
-                <div className="space-y-2">
-                    <label htmlFor="email" className="text-sm font-medium">
-                        Email
-                    </label>
+    try {
+      const result = await signup({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
 
-                    <Input
-                        id="email"
-                        name="email"
-                        type="email"
-                        placeholder="Enter your email id"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        required
-                        disabled={isSubmitting}
-                    />
-                </div>
+      if (!result.success) {
+        setErrorMessage(getSignupErrorMessage(result.error));
+        return;
+      }
 
-                <div className="space-y-2">
-                    <label htmlFor="password" className="text-sm font-medium">
-                        Password
-                    </label>
+      window.location.replace("/profile");
+    } catch (error: unknown) {
+      console.error("Signup error:", error);
+      setErrorMessage(getSignupErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
-                    <PasswordInput
-                        id="password"
-                        name="password"
-                        placeholder="Enter your password"
-                        autoComplete="new-password"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        required
-                        disabled={isSubmitting}
-                    />
-                </div>
+  async function handleGoogleSignup() {
+    if (isBusy) return;
 
-                {errorMessage && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {errorMessage}
-                    </p>
-                )}
+    setDismissedSearchKey(searchKey);
+    setErrorMessage("");
+    setIsGoogleLoading(true);
 
-                <Button
-                    type="submit"
-                    variant="default"
-                    className="w-full bg-black text-white hover:cursor-pointer hover:bg-black/80"
-                    disabled={isSubmitting}
-                >
-                    {isSubmitting ? (
-                        <LoadingSpinner text="Creating account..." compact />
-                    ) : (
-                        "Create account"
-                    )}
-                </Button>
+    try {
+      const result = await loginWithGoogle("/signup");
 
-            </form>
+      if (!result.success) {
+        setErrorMessage(getGoogleAuthErrorMessage(result.error));
+        setIsGoogleLoading(false);
+      }
+    } catch (error: unknown) {
+      console.error("Google signup error:", error);
+      setErrorMessage(getGoogleAuthErrorMessage(error));
+      setIsGoogleLoading(false);
+    }
+  }
 
-            <p className="text-center text-sm text-muted-foreground">
-                Already have an account?{" "}
-                <Link
-                    href="/login"
-                    className="font-medium text-foreground underline underline-offset-4"
-                >
-                    Log in
-                </Link>
-            </p>
+  return (
+    <div className="w-full max-w-md space-y-6">
+      <div className="space-y-2 text-center">
+        <h1 className="text-3xl font-semibold tracking-tight">
+          Create an account
+        </h1>
+
+        <p className="text-muted-foreground">
+          Start chatting with your AI assistant.
+        </p>
+      </div>
+
+      <form onSubmit={handleSignup} className="space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="name" className="text-sm font-medium">
+            Name
+          </label>
+
+          <Input
+            id="name"
+            name="name"
+            type="text"
+            placeholder="Enter your user name"
+            autoComplete="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            disabled={isBusy}
+          />
         </div>
-    );
+
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
+            Email
+          </label>
+
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            placeholder="Enter your email id"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+            disabled={isBusy}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="password" className="text-sm font-medium">
+            Password
+          </label>
+
+          <PasswordInput
+            id="password"
+            name="password"
+            placeholder="Enter your password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            disabled={isBusy}
+          />
+        </div>
+
+        {displayedError && (
+          <p role="alert" className="text-sm text-destructive">
+            {displayedError}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          variant="default"
+          className="w-full bg-black text-white hover:cursor-pointer hover:bg-black/80 dark:bg-white dark:text-black dark:hover:bg-white/90"
+          disabled={isBusy}
+        >
+          {isSubmitting ? (
+            <LoadingSpinner text="Creating account..." compact />
+          ) : (
+            "Create account"
+          )}
+        </Button>
+      </form>
+
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t" />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-background px-2 text-muted-foreground">
+            Or continue with
+          </span>
+        </div>
+      </div>
+
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full hover:cursor-pointer"
+        disabled={isBusy}
+        onClick={handleGoogleSignup}
+      >
+        {isGoogleLoading ? (
+          <LoadingSpinner text="Connecting to Google..." compact />
+        ) : (
+          <>
+            <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                fill="#4285F4"
+              />
+              <path
+                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                fill="#34A853"
+              />
+              <path
+                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                fill="#FBBC05"
+              />
+              <path
+                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                fill="#EA4335"
+              />
+            </svg>
+            Continue with Google
+          </>
+        )}
+      </Button>
+
+      <p className="text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link
+          href="/login"
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          Log in
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+export function SignupForm() {
+  return (
+    <Suspense fallback={<LoadingSpinner text="Loading..." />}>
+      <SignupFormContent />
+    </Suspense>
+  );
 }
