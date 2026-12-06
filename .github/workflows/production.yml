@@ -85,8 +85,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           NEON_STORAGE_BUCKET: ${{ secrets.NEON_STORAGE_BUCKET }}
           S3_BUCKET_FOLDER: ${{ secrets.S3_BUCKET_FOLDER }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           API_KEY_ENCRYPTION_SECRET: ${{ secrets.API_KEY_ENCRYPTION_SECRET }}
 
       - name: Deploy to Vercel (Production)
