@@ -9,15 +9,7 @@ async function ConversationContent({
 }: {
   params: Promise<{ conversationId: string }>;
 }) {
-  const [{ data: session }, { conversationId }] = await Promise.all([
-    auth.getSession(),
-    params,
-  ]);
-
-  if (!session?.user) {
-    redirect("/login");
-  }
-
+  const { conversationId } = await params;
   return <ChatContainer conversationId={conversationId} />;
 }
 

@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   User,
   Palette,
@@ -19,11 +18,12 @@ import {
 import type { SettingsSection } from "./sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -37,307 +37,291 @@ import {
 } from "@/components/ui/dialog";
 
 interface SidebarProfileProps {
+  collapsed?: boolean;
   settingsMode?: boolean;
   activeSettingsSection?: SettingsSection;
   onSelectSettingsSection?: (section: SettingsSection) => void;
+  onCloseMobileSidebar?: () => void;
   dropdownCloseKey?: number;
 }
 
-const SETTINGS_NAV_ITEMS: Array<{
-  id: SettingsSection;
-  label: string;
-  icon: typeof User;
-}> = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "api", label: "API Configure", icon: KeyRound },
-];
+function getInitials(name?: string | null, email?: string | null): string {
+  const source = (name && name.trim()) || (email && email.trim()) || "U";
+  const parts = source.split(/\s+/).filter(Boolean);
+
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+
+  return source.slice(0, 2).toUpperCase();
+}
 
 export function SidebarProfile({
+  collapsed = false,
   settingsMode = false,
   activeSettingsSection = "profile",
   onSelectSettingsSection,
-  dropdownCloseKey = 0,
+  onCloseMobileSidebar,
+  dropdownCloseKey,
 }: SidebarProfileProps) {
-  const router = useRouter();
-  const { profile } = useProfile();
-
+  const { profile, loading } = useProfile();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuWidth, setMenuWidth] = useState<number | undefined>(undefined);
-  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [prevCloseKey, setPrevCloseKey] = useState(dropdownCloseKey);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const prevCloseKeyRef = useRef(dropdownCloseKey);
-
-  useEffect(() => {
-    if (prevCloseKeyRef.current !== dropdownCloseKey) {
-      prevCloseKeyRef.current = dropdownCloseKey;
-      setMenuOpen(false);
-    }
-  }, [dropdownCloseKey]);
-
-  function handleMenuOpenChange(nextOpen: boolean) {
-    if (nextOpen && triggerRef.current) {
-      const measured = Math.round(
-        triggerRef.current.getBoundingClientRect().width,
-      );
-      setMenuWidth(Math.max(224, measured));
-    }
-    setMenuOpen(nextOpen);
-  }
-
-  const displayName = profile?.fullName?.trim() || "User";
-  const displayEmail = profile?.email?.trim() || "";
-  const avatarUrl = profile?.avatarUrl || undefined;
-  const initials =
-    displayName
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "U";
-
-  function openLogoutConfirm() {
-    setActionError("");
+  if (dropdownCloseKey !== prevCloseKey) {
+    setPrevCloseKey(dropdownCloseKey);
     setMenuOpen(false);
-    setLogoutDialogOpen(true);
   }
 
-  function openDeleteConfirm() {
-    setActionError("");
+  const displayName =
+    profile.fullName.trim() ||
+    profile.email.split("@")[0] ||
+    "User";
+  const displayEmail = profile.email;
+  const avatarUrl = profile.avatarUrl || undefined;
+  const initials = getInitials(profile.fullName, profile.email);
+  const showSkeleton = loading && !profile.id;
+
+  function handleOpenSettings(section: SettingsSection) {
     setMenuOpen(false);
-    setDeleteDialogOpen(true);
+    onSelectSettingsSection?.(section);
+    onCloseMobileSidebar?.();
   }
 
-  async function handleConfirmLogout() {
-    setActionError("");
+  async function handleLogout() {
+    if (isLoggingOut) return;
+
     setIsLoggingOut(true);
+    setActionError("");
 
     try {
-      await authClient.signOut();
       clearProfileCache();
-      setLogoutDialogOpen(false);
-      router.replace("/login");
-      router.refresh();
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Failed to log out. Try again.",
-      );
-    } finally {
+      await authClient.signOut();
+      window.location.replace("/login");
+    } catch (error) {
+      console.error("[SidebarProfile] Logout failed:", error);
+      setActionError("Could not log out. Please try again.");
       setIsLoggingOut(false);
     }
   }
 
-  async function handleConfirmDeleteAccount() {
-    setActionError("");
+  async function handleDeleteAccount() {
+    if (isDeletingAccount) return;
+
     setIsDeletingAccount(true);
+    setActionError("");
 
     try {
-      const res = await fetch("/api/account", {
+      const response = await fetch("/api/account", {
         method: "DELETE",
         credentials: "same-origin",
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
         throw new Error(data.error || "Failed to delete account.");
       }
 
-      await authClient.signOut().catch(() => {});
       clearProfileCache();
-      setDeleteDialogOpen(false);
-      router.replace("/login");
-      router.refresh();
-    } catch (err) {
+      await authClient.signOut().catch(() => undefined);
+      window.location.replace("/login");
+    } catch (error) {
+      console.error("[SidebarProfile] Account deletion failed:", error);
       setActionError(
-        err instanceof Error
-          ? err.message
-          : "Failed to delete account. Please try again.",
+        error instanceof Error
+          ? error.message
+          : "Could not delete account. Please try again.",
       );
-    } finally {
       setIsDeletingAccount(false);
     }
   }
 
+  if (settingsMode) {
+    const navItems: Array<{
+      id: SettingsSection;
+      label: string;
+      icon: typeof User;
+    }> = [
+      { id: "profile", label: "Profile", icon: User },
+      { id: "appearance", label: "Appearance", icon: Palette },
+      { id: "api", label: "API Keys", icon: KeyRound },
+    ];
+
+    return (
+      <nav aria-label="Settings sections" className="flex flex-col gap-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeSettingsSection === item.id;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleOpenSettings(item.id)}
+              className={
+                collapsed
+                  ? `flex size-10 items-center justify-center rounded-lg transition-colors ${
+                      isActive
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                    }`
+                  : `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                      isActive
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                    }`
+              }
+            >
+              <Icon className="size-4 shrink-0" />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
+
   return (
     <>
-      {settingsMode ? (
-        <nav aria-label="Settings sections" className="space-y-1">
-          {SETTINGS_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSettingsSection === item.id;
-
-            return (
-              <Button
-                key={item.id}
-                type="button"
-                variant={isActive ? "secondary" : "ghost"}
-                onClick={() => onSelectSettingsSection?.(item.id)}
-                className="w-full justify-start gap-2.5"
-              >
-                <Icon className="size-4 shrink-0" />
-                <span>{item.label}</span>
-              </Button>
-            );
-          })}
-
-          <Separator className="my-3" />
-
-          <Button
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
             type="button"
-            variant="ghost"
-            onClick={openLogoutConfirm}
-            className="w-full justify-start gap-2.5 text-muted-foreground hover:text-foreground"
+            aria-label="Open profile menu"
+            className={
+              collapsed
+                ? "flex size-10 items-center justify-center rounded-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                : "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            }
           >
-            <LogOut className="size-4 shrink-0" />
-            <span>Log out</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={openDeleteConfirm}
-            className="w-full justify-start gap-2.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="size-4 shrink-0" />
-            <span>Delete account</span>
-          </Button>
-        </nav>
-      ) : (
-        <DropdownMenu open={menuOpen} onOpenChange={handleMenuOpenChange}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={triggerRef}
-              type="button"
-              variant="ghost"
-              className="h-auto w-full justify-start gap-3 rounded-xl px-2 py-2 text-left"
-            >
-              <Avatar className="size-9 shrink-0">
-                <AvatarImage src={avatarUrl} alt={displayName} />
-                <AvatarFallback className="text-xs font-medium">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium leading-tight">
-                  {displayName}
-                </p>
-                {displayEmail && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {displayEmail}
-                  </p>
+            {showSkeleton ? (
+              <>
+                <div className="size-8 shrink-0 animate-pulse rounded-full bg-muted" />
+                {!collapsed && (
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-32 animate-pulse rounded bg-muted" />
+                  </div>
                 )}
-              </div>
-            </Button>
-          </DropdownMenuTrigger>
+              </>
+            ) : (
+              <>
+                <Avatar className="size-8 shrink-0">
+                  {avatarUrl && (
+                    <AvatarImage src={avatarUrl} alt={displayName} />
+                  )}
+                  <AvatarFallback className="text-xs font-medium">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
 
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            sideOffset={8}
-            style={menuWidth ? { width: `${menuWidth}px` } : undefined}
-            className="min-w-56 rounded-2xl p-1.5"
+                {!collapsed && (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium leading-tight">
+                      {displayName}
+                    </p>
+                    {displayEmail && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {displayEmail}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+
+        <DropdownMenuContent
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="w-60"
+        >
+          <DropdownMenuLabel className="font-normal">
+            <div className="flex flex-col space-y-1">
+              <p className="truncate text-sm font-medium leading-none">
+                {displayName}
+              </p>
+              {displayEmail && (
+                <p className="truncate text-xs leading-none text-muted-foreground">
+                  {displayEmail}
+                </p>
+              )}
+            </div>
+          </DropdownMenuLabel>
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => handleOpenSettings("profile")}>
+              <User className="mr-2 size-4" />
+              Profile
+            </DropdownMenuItem>
+
+            <DropdownMenuItem onClick={() => handleOpenSettings("appearance")}>
+              <Palette className="mr-2 size-4" />
+              Appearance
+            </DropdownMenuItem>
+
+            <DropdownMenuItem onClick={() => handleOpenSettings("api")}>
+              <KeyRound className="mr-2 size-4" />
+              API Keys &amp; Usage
+            </DropdownMenuItem>
+
+            <DropdownMenuItem onClick={() => handleOpenSettings("profile")}>
+              <Settings className="mr-2 size-4" />
+              Settings
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+
+          <DropdownMenuSeparator />
+
+          <DropdownMenuItem
+            disabled={isLoggingOut}
+            onClick={() => void handleLogout()}
           >
-            <DropdownMenuItem
-              onSelect={() => router.push("/chat?view=settings&section=profile")}
-              className="cursor-pointer gap-2.5 rounded-xl px-3 py-2.5"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </DropdownMenuItem>
+            <LogOut className="mr-2 size-4" />
+            {isLoggingOut ? "Logging out..." : "Log out"}
+          </DropdownMenuItem>
 
-            <DropdownMenuSeparator className="my-1" />
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onClick={() => {
+              setMenuOpen(false);
+              setActionError("");
+              setDeleteDialogOpen(true);
+            }}
+          >
+            <Trash2 className="mr-2 size-4" />
+            Delete account
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-            <DropdownMenuItem
-              onSelect={openLogoutConfirm}
-              className="cursor-pointer gap-2.5 rounded-xl px-3 py-2.5 text-destructive focus:text-destructive"
-            >
-              <LogOut className="size-4" />
-              <span>Log out</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-
-      {/* Logout Confirmation Popup */}
-      <Dialog
-        open={logoutDialogOpen}
-        onOpenChange={(open) => {
-          if (!isLoggingOut) {
-            setLogoutDialogOpen(open);
-            if (!open) setActionError("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Log out</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to log out? You will need to sign in again
-              to access your chats and settings.
-            </DialogDescription>
-          </DialogHeader>
-
-          {actionError && logoutDialogOpen && (
-            <p role="alert" className="text-sm text-destructive">
-              {actionError}
-            </p>
-          )}
-
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isLoggingOut}
-              onClick={() => setLogoutDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={isLoggingOut}
-              onClick={() => void handleConfirmLogout()}
-            >
-              {isLoggingOut ? "Logging out..." : "Log out"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Account Confirmation Popup */}
-      <Dialog
-        open={deleteDialogOpen}
-        onOpenChange={(open) => {
-          if (!isDeletingAccount) {
-            setDeleteDialogOpen(open);
-            if (!open) setActionError("");
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Delete account</DialogTitle>
             <DialogDescription>
-              Are you sure you want to permanently delete your account? All your
-              conversations, messages, and saved API keys will be erased and
-              cannot be recovered.
+              This will permanently delete your account, profile, API keys, and
+              all conversation history. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
 
-          {actionError && deleteDialogOpen && (
+          {actionError && (
             <p role="alert" className="text-sm text-destructive">
               {actionError}
             </p>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
@@ -350,7 +334,7 @@ export function SidebarProfile({
               type="button"
               variant="destructive"
               disabled={isDeletingAccount}
-              onClick={() => void handleConfirmDeleteAccount()}
+              onClick={() => void handleDeleteAccount()}
             >
               {isDeletingAccount ? "Deleting..." : "Delete account"}
             </Button>

@@ -62,7 +62,6 @@ export function useConversations(initialId?: string) {
     [],
   );
 
-  // Manual reload helper
   const loadConversations = useCallback(async () => {
     setError("");
 
@@ -89,7 +88,6 @@ export function useConversations(initialId?: string) {
     }
   }, [updateConversations]);
 
-  // Initial fetch on mount (all state updates happen asynchronously after await)
   useEffect(() => {
     let active = true;
 
@@ -131,7 +129,6 @@ export function useConversations(initialId?: string) {
     };
   }, [updateConversations]);
 
-  // Create a conversation in the database.
   const createConversation = useCallback(async (): Promise<Conversation> => {
     setError("");
 
@@ -162,12 +159,10 @@ export function useConversations(initialId?: string) {
     return conversation;
   }, [updateConversations]);
 
-  // Select an existing conversation.
   const selectConversation = useCallback((id: string) => {
     setActiveConversationId(id);
   }, []);
 
-  // Rename a conversation in the database.
   const updateConversationTitle = useCallback(
     async (id: string, newTitle: string): Promise<boolean> => {
       const title = newTitle.trim();
@@ -224,7 +219,6 @@ export function useConversations(initialId?: string) {
     [updateConversations],
   );
 
-  // Delete a conversation from the database.
   const deleteConversation = useCallback(
     async (id: string): Promise<boolean> => {
       setError("");
