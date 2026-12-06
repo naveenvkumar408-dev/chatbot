@@ -7,6 +7,7 @@ import {
     useState,
     useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Menu, Sparkles, Moon, Sun, ArrowLeft } from "lucide-react";
@@ -14,13 +15,40 @@ import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
 import { Sidebar, type SettingsSection } from "@/components/layout/sidebar";
+import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { ChatInput } from "./chat-input";
 import { MessageList } from "./message-list";
 import { useChat } from "../hooks/use-chat";
 import { useConversations } from "@/features/conversation/hooks/use-conversations";
-import { ProfileCompletionForm } from "@/features/profile/components/profile-completion-form";
-import { ApiConfigForm } from "@/features/settings/components/api-config-form";
 import { DEFAULT_GEMINI_MODEL, type GeminiModelId } from "@/lib/models";
+
+const ProfileCompletionForm = dynamic(
+    () =>
+        import("@/features/profile/components/profile-completion-form").then(
+            (mod) => mod.ProfileCompletionForm,
+        ),
+    {
+        loading: () => (
+            <div className="flex justify-center py-12">
+                <LoadingSpinner text="Loading profile..." compact />
+            </div>
+        ),
+    },
+);
+
+const ApiConfigForm = dynamic(
+    () =>
+        import("@/features/settings/components/api-config-form").then(
+            (mod) => mod.ApiConfigForm,
+        ),
+    {
+        loading: () => (
+            <div className="flex justify-center py-12">
+                <LoadingSpinner text="Loading API settings..." compact />
+            </div>
+        ),
+    },
+);
 
 interface ChatContainerProps {
     conversationId?: string;
@@ -64,18 +92,6 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
     const [selectedModel, setSelectedModel] =
         useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
 
-    const sectionParam = searchParams.get("section");
-    const settingsSection: SettingsSection =
-        sectionParam === "appearance"
-            ? "appearance"
-            : sectionParam === "api"
-                ? "api"
-                : "profile";
-
-    function selectSettingsSection(section: SettingsSection) {
-        router.push(`/chat?view=settings&section=${section}`);
-    }
-
     const {
         conversations,
         activeConversationId,
@@ -96,7 +112,33 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
         }
     }, [conversationError]);
 
-    const chatId = conversationId ?? activeConversationId ?? "new-chat";
+    const currentConversationId = conversationId ?? activeConversationId;
+    const returnToParam = searchParams.get("returnTo");
+
+    const sectionParam = searchParams.get("section");
+    const settingsSection: SettingsSection =
+        sectionParam === "appearance"
+            ? "appearance"
+            : sectionParam === "api"
+                ? "api"
+                : "profile";
+
+    function selectSettingsSection(section: SettingsSection) {
+        const targetConversationId = currentConversationId ?? returnToParam;
+        const basePath = targetConversationId
+            ? `/chat/${targetConversationId}`
+            : "/chat";
+        router.push(`${basePath}?view=settings&section=${section}`);
+    }
+
+    function handleBackToChat() {
+        const targetConversationId = currentConversationId ?? returnToParam;
+        router.push(
+            targetConversationId ? `/chat/${targetConversationId}` : "/chat",
+        );
+    }
+
+    const chatId = currentConversationId ?? "new-chat";
 
     const {
         messages,
@@ -207,7 +249,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
                 return;
             }
 
-            if (id === (conversationId ?? activeConversationId)) {
+            if (id === currentConversationId) {
                 router.push("/chat");
             }
         } catch (error) {
@@ -219,7 +261,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
         if (!conversationsLoaded || !messagesLoaded || isLoading) return;
 
         try {
-            let targetId = conversationId ?? activeConversationId;
+            let targetId = currentConversationId;
             let isNewConversation = false;
 
             if (!targetId) {
@@ -248,7 +290,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
 
     const sidebarProps = {
         conversations,
-        activeConversationId: conversationId ?? activeConversationId,
+        activeConversationId: currentConversationId,
         isConversationsLoading: !conversationsLoaded,
         onNewChat: handleNewChat,
         onSelectConversation: handleSelectConversation,
@@ -356,7 +398,7 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
                                 type="button"
                                 variant="ghost"
                                 className="-ml-2 gap-2"
-                                onClick={() => router.push("/chat")}
+                                onClick={handleBackToChat}
                             >
                                 <ArrowLeft className="size-4" />
                                 Back to chat
@@ -445,10 +487,11 @@ export function ChatContainer({ conversationId }: ChatContainerProps) {
                 ) : (
                     <div className="flex min-h-0 flex-1 flex-col">
                         {!messagesLoaded ? (
-                            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
+                            <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6">
                                 <div className="ml-auto h-10 w-48 animate-pulse rounded-2xl bg-muted" />
-                                <div className="h-20 w-3/4 animate-pulse rounded-2xl bg-muted" />
+                                <div className="h-24 w-3/4 animate-pulse rounded-2xl bg-muted" />
                                 <div className="ml-auto h-10 w-64 animate-pulse rounded-2xl bg-muted" />
+                                <div className="h-16 w-2/3 animate-pulse rounded-2xl bg-muted" />
                             </div>
                         ) : messages.length === 0 && !isLoading ? (
                             <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">

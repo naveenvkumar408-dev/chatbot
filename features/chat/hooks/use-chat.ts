@@ -100,7 +100,6 @@ export function useChat(conversationId: string) {
         createdAt: new Date().toISOString(),
       };
 
-      // Immediately show the user's message so MessageList + TypingIndicator render right away
       setMessages((previous) => [...previous, optimisticMessage]);
       setIsLoading(true);
       setError("");
@@ -127,7 +126,6 @@ export function useChat(conversationId: string) {
 
         setMessages(data.messages);
       } catch (err) {
-        // Remove the optimistic message if the request failed
         setMessages((previous) => previous.filter((msg) => msg.id !== tempId));
         setError(
           err instanceof Error ? err.message : "Could not send your message.",
